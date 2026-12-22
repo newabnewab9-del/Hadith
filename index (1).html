@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kutub al-Sittah</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f6e62">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef4f2;--card:#fff;--ink:#14302c;--line:#d3e2de;--green:#0b5d52;--gold:#e2bd63}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#081614;--card:#102724;--ink:#e8f2ef;--line:#21423c}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+header{background:var(--green);color:#fff;text-align:center;padding:24px 16px;border-bottom:4px solid var(--gold);border-radius:0 0 28px 28px}
+h1{margin:0;font:700 2.2rem/1.5 Amiri,serif}
+header p{margin:0;color:var(--gold)}
+main{max-width:36rem;margin:auto;padding:16px}
+select,input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;box-sizing:border-box;width:100%;margin-bottom:10px}
+article{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+article strong{display:inline-block;background:var(--green);color:#fff;border-radius:20px;padding:2px 14px;font-size:.85rem}
+article p{white-space:pre-wrap}
+[dir=rtl]{font:1.5rem/2.2 Amiri,serif}
+small{display:block;border-top:1px solid var(--line);padding-top:8px;opacity:.75}
+#more{background:var(--green);color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1 lang="ar" dir="rtl">الكتب الستة</h1><p>Kutub al-Sittah</p></header>
+<main>
+<select id="book">
+<option value="bukhari">Sahih al-Bukhari</option>
+<option value="muslim">Sahih Muslim</option>
+<option value="abudawud">Sunan Abi Dawud</option>
+<option value="tirmidhi">Jami at-Tirmidhi</option>
+<option value="nasai">Sunan an-Nasa'i</option>
+<option value="ibnmajah">Sunan Ibn Majah</option>
+</select>
+<select id="lang"><option value="ara">العربية</option><option value="eng">English</option></select>
+<input id="q" type="search" placeholder="Search word or hadith number">
+<p id="status"></p>
+<div id="list"></div>
+<button id="more">Show more</button>
+</main>
+<script>
+const base='https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/';
+const cache={};let all=[],shown=20,job=0;
+const clean=s=>s.normalize('NFD').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآٱ]/g,'ا').toLowerCase();
+async function get(name){
+  if(cache[name])return cache[name];
+  let r=await fetch(base+name+'.min.json').catch(()=>null);
+  if(!r||!r.ok)r=await fetch(base+name+'.json');
+  if(!r.ok)throw new Error();
+  return cache[name]=(await r.json()).hadiths.filter(h=>h.text);
+}
+function draw(){
+  const t=clean(q.value.trim());
+  const found=!t?all:all.filter(h=>/^\d+$/.test(t)?String(h.hadithnumber)===t:clean(h.text).includes(t));
+  list.textContent='';
+  for(const h of found.slice(0,shown)){
+    const a=document.createElement('article'),n=document.createElement('strong'),p=document.createElement('p');
+    n.textContent='Hadith '+h.hadithnumber;
+    p.textContent=h.text.replace(/<br\s*\/?>/g,'\n');
+    p.dir=lang.value==='ara'?'rtl':'ltr';
+    a.append(n,p);
+    if(h.grades&&h.grades.length){const g=document.createElement('small');g.textContent=h.grades.map(x=>x.name+': '+x.grade).join(', ');a.append(g)}
+    list.append(a);
+  }
+  status.textContent=found.length+' hadiths';
+  more.hidden=shown>=found.length;
+}
+async function load(){
+  const mine=++job;all=[];list.textContent='';more.hidden=true;
+  status.textContent='Loading… the first time can take a while.';
+  try{const data=await get(lang.value+'-'+book.value);if(mine!==job)return;all=data;shown=20;draw()}
+  catch(e){if(mine===job)status.textContent='Could not load. Check your internet and choose the book again.'}
+}
+const status=document.getElementById('status');
+book.onchange=lang.onchange=load;
+q.oninput=()=>{if(all.length){shown=20;draw()}};
+more.onclick=()=>{shown+=20;draw()};
+load();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
